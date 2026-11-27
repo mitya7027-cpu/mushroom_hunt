@@ -21,7 +21,7 @@ class RulesPopup(skin: Skin) : Table() {
 // В конструктор — контейнер с текстом и стиль из скина.
         val textTable = Table()
         textTable.pad(10f)
-        textTable.add(label).width(520f).left() // фиксированная ширина текста, перенос работает по
+        textTable.add(label).width(515f).left() // фиксированная ширина текста, перенос работает по
         val scroll = ScrollPane(textTable, skin)
         val btnClose = GameButton(Localization["common.close"], skin)
         btnClose.onClick = { remove() }
