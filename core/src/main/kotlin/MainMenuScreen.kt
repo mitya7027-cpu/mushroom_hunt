@@ -49,11 +49,11 @@ class MainMenuScreen(private val game: Main) : ScreenAdapter() {
         // Localization["menu.play"] вернёт "НОВАЯ ИГРА" или "NEW GAME" — смотря
         // какой язык выбрали в настройках. Все строки игры живут в
         // assets/i18n/bundle*.properties — см. Localization.kt.
-        val btnPlay = GameButton(Localization["menu.play"], game.skin, "menu")
-        val btnRules = GameButton(Localization["menu.rules"], game.skin, "menu")
-        val btnSettings = GameButton(Localization["menu.settings"], game.skin, "menu")
-        val btnExit = GameButton(Localization["menu.exit"], game.skin, "menu")
-        val btnContinueGame = GameButton(Localization["menu.ContinueGame"], game.skin, "menu")
+        val btnPlay = GameButton(Localization["menu.play"], game.skin, "menuPlay")
+        val btnRules = GameButton(Localization["menu.rules"], game.skin, "menuRules")
+        val btnSettings = GameButton(Localization["menu.settings"], game.skin, "menuSettings")
+        val btnExit = GameButton(Localization["menu.exit"], game.skin, "menuExit")
+        val btnContinueGame = GameButton(Localization["menu.ContinueGame"], game.skin, "menuContinue")
 
         //Добавляем свойства кнопкам
         btnContinueGame.isVisible = false

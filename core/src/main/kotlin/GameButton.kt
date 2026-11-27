@@ -18,6 +18,12 @@ class GameButton(text: String, skin: Skin, styleName: String = "default") : Text
 
     // init-блок выполняется при создании каждого объекта.
     init {
+        // В кнопках главного меню оставляем место для картинки слева.
+        if (styleName.startsWith("menu")) {
+            label.setFontScale(0.72f)
+            getLabelCell().padLeft(40f)
+        }
+
         // addListener — подписаться на события актёра (мышь/тач).
         // object : ClickListener() — анонимный класс: создаём слушателя «на месте»,
         // не объявляя отдельный класс в файле.
