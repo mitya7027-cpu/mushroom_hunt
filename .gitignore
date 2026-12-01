@@ -58,6 +58,9 @@ www-test/
 
 ## IntelliJ, Android Studio:
 .idea/
+
+## Agent instructions:
+AGENTS.md
 *.ipr
 *.iws
 *.iml
