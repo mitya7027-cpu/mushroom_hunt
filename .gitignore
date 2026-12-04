@@ -140,7 +140,7 @@ www-test/
 /headless/nbdist/
 /server/nbdist/
 /shared/nbdist/
-
+gradle.properties
 nbactions.xml
 nb-configuration.xml
 
