@@ -33,8 +33,8 @@ class Main : Game() {
     //Жуть какая...
     lateinit var skin: Skin
 
-    //Дежмим кнопку в переменнной, что бы потом её убить :)
-    lateinit var buttonTexture: Texture
+    // Текстуры пяти кнопок главного меню освобождаем вместе с игрой.
+    private val menuButtonTextures = mutableListOf<Texture>()
 
     //Генератор шрифта и сам шрифт с кириллицей — тоже ресурсы, убьём в dispose()
     private var fontGenerator: FreeTypeFontGenerator? = null
@@ -98,22 +98,27 @@ class Main : Game() {
         }
         // ------------------------------------------------------------------
 
-        // Берём текстурку кнопки из папки
-        buttonTexture = Texture(Gdx.files.internal("buttons/menubutton.png"))
-        // Собираем стиль
-        val menuStyle = TextButton.TextButtonStyle()
-        // Обычный вид
-        menuStyle.up = TextureRegionDrawable(buttonTexture)
-        //Когда нажали на кнопку, меняем её цвет на секунду
-        menuStyle.down = TextureRegionDrawable(buttonTexture).tint(Color(0.65f, 0.65f, 0.65f, 1f))
-        // тут просто меняем цвет когда наводимся мышкой, что бы показать, что кнопка кликабельна
-        menuStyle.over = TextureRegionDrawable(buttonTexture).tint(Color(0.85f, 0.85f, 0.85f, 1f))
-        // Загружаем шрифт
-        menuStyle.font = skin.getFont("default-font")
-        // Цвет текста
-        menuStyle.fontColor = Color.WHITE
-        // Ииии... добавляем как скин для кнопок через вызов
-        skin.add("menu", menuStyle)
+        // У каждого пункта меню своя рамка с подходящей иллюстрацией.
+        fun addMenuStyle(name: String, image: String) {
+            val texture = Texture(Gdx.files.internal("buttons/$image"))
+            menuButtonTextures.add(texture)
+
+            val drawable = TextureRegionDrawable(texture)
+            val style = TextButton.TextButtonStyle().apply {
+                up = drawable
+                down = drawable.tint(Color(0.65f, 0.65f, 0.65f, 1f))
+                over = drawable.tint(Color(0.85f, 0.85f, 0.85f, 1f))
+                font = skin.getFont("default-font")
+                fontColor = Color.WHITE
+            }
+            skin.add(name, style)
+        }
+
+        addMenuStyle("menuContinue", "continue_menu_btn.png")
+        addMenuStyle("menuPlay", "ng_menu_btn.png")
+        addMenuStyle("menuRules", "rules_menu_btn.png")
+        addMenuStyle("menuSettings", "settings_menu_btn.png")
+        addMenuStyle("menuExit", "exit_menu_btn.png")
 
         // setScreen = переключить активный экран. Игра начинается с меню.
         setScreen(MainMenuScreen(this))
@@ -123,8 +128,8 @@ class Main : Game() {
     // Наш override рисует фон, затем super.render() отдаёт кадр текущему экрану.
     override fun render() {
         // glClearColor(r,g,b,a) — ЗАЛИТЬ буфер цветом перед рисованием.
-        // Числа 0..1: 0.06/0.07/0.08 — почти чёрный, ночной лес. 1f = непрозрачно.
-        Gdx.gl.glClearColor(0.06f, 0.07f, 0.08f, 1f)
+        // Числа 0..1: 0.13/0.14/0.16 — тёмно-синий ночной лес (под темно под звёздами).
+        Gdx.gl.glClearColor(0.13f, 0.14f, 0.16f, 1f)
 
         // glClear — реально очистить экран этим цветом. Без этого будет «грязь» из прошлого кадра.
         Gdx.gl.glClear(GL20.GL_COLOR_BUFFER_BIT)
@@ -147,7 +152,7 @@ class Main : Game() {
         //    и даёт «already disposed».
         skin.dispose()
 
-        // 3) Текстуру кнопки в skin не клали — убиваем руками.
-        buttonTexture.dispose()
+        // Текстуры кнопок в skin не клали — освобождаем их вручную.
+        menuButtonTextures.forEach { it.dispose() }
     }
 }

@@ -5,13 +5,18 @@ package ru.triplethall.mushroomhunt
 
 import com.badlogic.gdx.Gdx
 import com.badlogic.gdx.ScreenAdapter
+import com.badlogic.gdx.graphics.Color
 import com.badlogic.gdx.graphics.OrthographicCamera
+import com.badlogic.gdx.graphics.Pixmap
 import com.badlogic.gdx.graphics.Texture
 import com.badlogic.gdx.graphics.g2d.SpriteBatch
+import com.badlogic.gdx.math.MathUtils
 import com.badlogic.gdx.scenes.scene2d.Stage
 import com.badlogic.gdx.scenes.scene2d.Touchable
 import com.badlogic.gdx.scenes.scene2d.ui.Table
 import com.badlogic.gdx.utils.viewport.FitViewport
+import kotlin.math.hypot
+import kotlin.random.Random
 
 class MainMenuScreen(private val game: Main) : ScreenAdapter() {
 
@@ -31,8 +36,110 @@ class MainMenuScreen(private val game: Main) : ScreenAdapter() {
     // Нужен для фона (фон — обычная картинка, не актёр сцены).
     private val batch = SpriteBatch()
 
-    // Фоновая картинка из ассетов. Texture занимает видеопамять — не забыть dispose!
-    private val menuBackgroundImg = Texture(Gdx.files.internal("main-menu1.png"))
+    // ─── Слои фона (черновой main-menu1.png больше не используется) ───
+    // Порядок отрисовки в render(): звёзды → 2.png → туман → кнопки (Stage).
+    // Слой 2: картинка с прозрачным небом, тянем на весь виртуальный экран 900x450.
+    private val bgImg = Texture(Gdx.files.internal("menu_bg/2.png"))
+
+    // Мягкая белая «клякса» с радиальным градиентом: из неё делаем и звёзды, и туман.
+    // Генерируется ОДИН раз через Pixmap — в render() никаких new (см. AGENTS.md).
+    private val softDot = makeSoftDot(64)
+
+    // Переиспользуемый цвет-тинт: мутация поля вместо создания Color в кадре.
+    private val tint = Color()
+
+    private companion object {
+        const val STAR_COUNT = 140
+        const val SKY_CX = 450f   // центр вращения «неба» (верхняя часть экрана 900x450)
+        const val SKY_CY = 430f
+        const val FOG_COUNT = 10
+        const val FOG_SPAN = 2100f  // ширина зоны движения тумана (с запасом за краями)
+    }
+
+    // Слой 1: звёзды. Каждая — точка на своей орбите вокруг SKY_CX/SKY_CY:
+    // всё небо целиком медленно вращается. Данные в FloatArray, чтобы в кадре
+    // не аллоцировать ничего (правило «никакого new в render»).
+    private val starAngle = FloatArray(STAR_COUNT)   // текущий угол на орбите
+    private val starRadius = FloatArray(STAR_COUNT)  // радиус орбиты
+    private val starSpeed = FloatArray(STAR_COUNT)   // угловая скорость, рад/с
+    private val starSize = FloatArray(STAR_COUNT)
+    private val starAlpha = FloatArray(STAR_COUNT)
+
+    // Слой 3: туман — фактурные «клубы» (makeFogPuff), стелятся по низу и плывут вбок,
+    // слегка «дыша» вверх-вниз.
+    private val fogTexture = makeFogPuff(128)
+    private val fogX = FloatArray(FOG_COUNT)
+    private val fogY = FloatArray(FOG_COUNT)
+    private val fogSpeed = FloatArray(FOG_COUNT)
+    private val fogScale = FloatArray(FOG_COUNT)
+    private val fogPhase = FloatArray(FOG_COUNT)
+    private val fogAlpha = FloatArray(FOG_COUNT)
+
+    init {
+        for (i in 0 until STAR_COUNT) {
+            starAngle[i] = Random.nextFloat() * MathUtils.PI2
+            starRadius[i] = 60f + Random.nextFloat() * 520f
+            starSpeed[i] = 0.02f + Random.nextFloat() * 0.05f
+            starSize[i] = 0.8f + Random.nextFloat() * 2.2f
+            starAlpha[i] = 0.35f + Random.nextFloat() * 0.65f
+        }
+        for (i in 0 until FOG_COUNT) {
+            fogX[i] = Random.nextFloat() * FOG_SPAN
+            fogY[i] = Random.nextFloat() * 160f
+            fogSpeed[i] = 8f + Random.nextFloat() * 18f
+            fogScale[i] = 1.2f + Random.nextFloat() * 1.6f
+            fogPhase[i] = Random.nextFloat() * MathUtils.PI2
+            fogAlpha[i] = 0.28f + Random.nextFloat() * 0.22f
+        }
+    }
+
+    /**
+     * «Клуб» тумана для слоя 3: несимметричная клякса из нескольких
+     * смещённых радиальных градиентов — объёмная и фактурная, в отличие
+     * от идеально круглой softDot. Генерируется один раз в init.
+     */
+    private fun makeFogPuff(size: Int): Texture {
+        val pixmap = Pixmap(size, size, Pixmap.Format.RGBA8888)
+        val half = size / 2f
+        // центральный большой + несколько мелких «лепестков» сбоку/сверху
+        val lobes = arrayOf(
+            floatArrayOf(half, half, 0.42f, 1.00f),          // x, y, радиус-фактор, яркость
+            floatArrayOf(half * 0.6f, half * 1.25f, 0.30f, 0.85f),
+            floatArrayOf(half * 1.4f, half * 1.1f, 0.26f, 0.80f),
+            floatArrayOf(half * 1.25f, half * 0.7f, 0.22f, 0.70f),
+            floatArrayOf(half * 0.75f, half * 0.65f, 0.20f, 0.65f)
+        )
+        for (y in 0 until size) {
+            for (x in 0 until size) {
+                var sum = 0f
+                for (lobe in lobes) {
+                    val d = hypot(x - lobe[0], y - lobe[1]) / (lobe[2] * half)
+                    if (d < 1f) sum += (1f - d) * (1f - d) * lobe[3]
+                }
+                pixmap.setColor(1f, 1f, 1f, sum.coerceIn(0f, 1f))
+                pixmap.drawPixel(x, y)
+            }
+        }
+        val tex = Texture(pixmap)
+        pixmap.dispose()
+        return tex
+    }
+
+    /** Одна мягкая белая точка: радиальный градиент, непрозрачный центр → прозрачные края. */
+    private fun makeSoftDot(dotSize: Int): Texture {
+        val pixmap = Pixmap(dotSize, dotSize, Pixmap.Format.RGBA8888)
+        for (y in 0 until dotSize) {
+            for (x in 0 until dotSize) {
+                val d = hypot(x - dotSize / 2f + 0.5f, y - dotSize / 2f + 0.5f) / (dotSize / 2f)
+                val a = (1f - d).coerceIn(0f, 1f)
+                pixmap.setColor(1f, 1f, 1f, a * a) // квадрат альфы — мягче края
+                pixmap.drawPixel(x, y)
+            }
+        }
+        val tex = Texture(pixmap)
+        pixmap.dispose()
+        return tex
+    }
 
     // show() вызывается ОДИН раз при появлении экрана. Строим меню здесь.
     override fun show() {
@@ -44,23 +151,24 @@ class MainMenuScreen(private val game: Main) : ScreenAdapter() {
         root.setFillParent(true)
         stage.addActor(root) // и добавляем её на сцену первой (фон для кнопок)
 
-        // Четыре кнопки: наш класс GameButton (текст + скин-стиль).
+        // Кнопки создаём из локализованных подписей.
         // Текст НЕ хардкодим, а берём из словаря локализации по ключу:
-        // Localization["menu.play"] вернёт "ИГРАТЬ" или "PLAY" — смотря
+        // Localization["menu.play"] вернёт "НОВАЯ ИГРА" или "NEW GAME" — смотря
         // какой язык выбрали в настройках. Все строки игры живут в
         // assets/i18n/bundle*.properties — см. Localization.kt.
-        val btnPlay = GameButton(Localization["menu.play"], game.skin, "menu")
-        val btnRules = GameButton(Localization["menu.rules"], game.skin, "menu")
-        val btnSettings = GameButton(Localization["menu.settings"], game.skin, "menu")
-        val btnExit = GameButton(Localization["menu.exit"], game.skin, "menu")
-        val btnContinueGame = GameButton(Localization["menu.ContinueGame"], game.skin, "menu")
+        val btnPlay = GameButton(Localization["menu.play"], game.skin, "menuPlay")
+        val btnRules = GameButton(Localization["menu.rules"], game.skin, "menuRules")
+        val btnSettings = GameButton(Localization["menu.settings"], game.skin, "menuSettings")
+        val btnExit = GameButton(Localization["menu.exit"], game.skin, "menuExit")
+        val btnContinueGame = GameButton(Localization["menu.ContinueGame"], game.skin, "menuContinue")
 
-        //Добавляем свойства кнопкам
-        btnContinueGame.isVisible = false
+        // Добавляем свойства кнопкам: пока игры нет — «Продолжить» всегда видна,
+        // но полупрозрачна и некликабельна (disabled).
         btnContinueGame.touchable = Touchable.disabled
         if (game.gameState.ingame) {
-            btnContinueGame.isVisible = true
             btnContinueGame.touchable = Touchable.enabled
+        } else {
+            btnContinueGame.color.a = 0.4f // визуально «приглушена»
         }
 
 
@@ -71,22 +179,24 @@ class MainMenuScreen(private val game: Main) : ScreenAdapter() {
         btnRules.onClick = { if (!isPopupOpen()) RulesAction(game, stage).run() }
         btnSettings.onClick = { if (!isPopupOpen()) SettingsAction(game, stage).run() }
         btnExit.onClick = { if (!isPopupOpen()) ExitAction(game, stage).run() }
-        btnContinueGame.onClick = { if (!isPopupOpen()) ContinueGameAction(game, stage).run() }
+        // Дополнительная защита от клика по disabled-кнопке поверх touchable.
+        btnContinueGame.onClick = { if (game.gameState.ingame && !isPopupOpen()) ContinueGameAction(game, stage).run() }
 
-        
+
 
         // Раскладка: add(...) кладёт кнопку в ячейку, pad — отступы вокруг,
         // row() — перенос строки (следующая кнопка ниже), итого вертикальный столбик.
 
         val column = Table()
 
-        column.add(btnPlay).width(250f).height(60f).pad(12f).row()
-        column.add(btnRules).width(250f).height(60f).pad(12f).row()
-        column.add(btnSettings).width(250f).height(60f).pad(12f).row()
-        column.add(btnExit).width(250f).height(60f).pad(12f).row()
-        column.add(btnContinueGame).width(250f).height(60f).pad(12f).row()
+        // Если текущая игровая сессия есть, продолжение стоит первым пунктом.
+        column.add(btnContinueGame).width(250f).height(60f).pad(6f).row()
+        column.add(btnPlay).width(250f).height(60f).pad(6f).row()
+        column.add(btnRules).width(250f).height(60f).pad(6f).row()
+        column.add(btnSettings).width(250f).height(60f).pad(6f).row()
+        column.add(btnExit).width(250f).height(60f).pad(6f).row()
 
-        root.add(column).expand().left().padLeft(80f)
+        root.add(column).expand().left().padLeft(55f)
     }
 
     /** Не запускаем действие меню, пока на сцене открыт хотя бы один попап. */
@@ -95,15 +205,18 @@ class MainMenuScreen(private val game: Main) : ScreenAdapter() {
     }
 
     // render(delta) вызывается КАЖДЫЙ КАДР. delta = секунд с прошлого кадра.
-    // Порядок рисования = порядок вызовов: сначала фон, потом сцена поверх.
+    // Порядок рисования = порядок вызовов: звёзды → 2.png → туман → сцена (кнопки).
+    private var time = 0f // накопленное время для анимации фона
+
     override fun render(delta: Float) {
+        time += delta
+        // Фон рисуем в тех же виртуальных координатах 900x450, что и Stage:
+        // подключаем матрицу камеры вьюпорта (раньше фон рисовался в пикселях окна).
+        batch.projectionMatrix = camera.combined
         batch.begin()                // begin/end — рамка: между ними только рисование
-        // draw(текстура, x, y, ширина, высота) — растянуть картинку на весь экран.
-        // Gdx.graphics.width/height — РЕАЛЬНЫЙ размер окна в пикселях,
-        // поэтому фон тянется на всё окно, а не на виртуальные 900x450.
-        // Опционально: можно передать srcX/srcW (кусок атласа), поворот, flip —
-        // для фона не нужно.
-        batch.draw(menuBackgroundImg, 0f, 0f, Gdx.graphics.width.toFloat(), Gdx.graphics.height.toFloat())
+        drawStars(time)
+        batch.draw(bgImg, 0f, 0f, 900f, 450f)
+        drawFog(time)
         batch.end()
 
         stage.act(delta) // act: сцена проживает кадр — анимации, таймеры, действия (fadeIn и т.п.)
@@ -114,6 +227,41 @@ class MainMenuScreen(private val game: Main) : ScreenAdapter() {
     // true = центрировать камеру (иначе картинка съедет).
     override fun resize(width: Int, height: Int) = stage.viewport.update(width, height, true)
 
+    /** Слой 1: звёзды, вращающиеся по орбитам вокруг точки неба. */
+    private fun drawStars(time: Float) {
+        for (i in 0 until STAR_COUNT) {
+            val a = starAngle[i] + time * starSpeed[i]
+            val x = SKY_CX + MathUtils.cos(a) * starRadius[i]
+            val y = SKY_CY + MathUtils.sin(a) * starRadius[i]
+            // мерцание: альфа слегка «дышит» у каждой звезды
+            val twinkle = 0.75f + 0.25f * MathUtils.sin(time * 2f + i)
+            tint.set(1f, 1f, 1f, starAlpha[i] * twinkle)
+            batch.setColor(tint)
+            val s = starSize[i]
+            batch.draw(softDot, x - s, y - s, s * 2f, s * 2f)
+        }
+        batch.setColor(1f, 1f, 1f, 1f)
+    }
+
+    /** Слой 3: туман — фактурные полупрозрачные клубы, стелящиеся по низу. */
+    private fun drawFog(time: Float) {
+        for (i in 0 until FOG_COUNT) {
+            val x = (fogX[i] + time * fogSpeed[i]).mod(FOG_SPAN) - (FOG_SPAN - 900f) / 2f
+            // нижние клубы (fogY мал) — плотнее и крупнее, верхние — прозрачнее:
+            // так туман «стелется», а не висит ровной полосой
+            val heightFactor = 1f - fogY[i] / 160f
+            val alpha = fogAlpha[i] * (0.5f + 0.5f * heightFactor)
+            val y = fogY[i] + MathUtils.sin(time * 0.5f + fogPhase[i]) * 16f
+            tint.set(1f, 1f, 1f, alpha)
+            batch.setColor(tint)
+            val s = 160f * fogScale[i]
+            batch.draw(
+                fogTexture, x - s, y - s * 0.7f, s * 2f, s * 1.4f
+            ) // приплюснутый по вертикали — облако, а не шар
+        }
+        batch.setColor(1f, 1f, 1f, 1f)
+    }
+
     // Пустые, но обязаны быть у контракта Screen (ScreenAdapter закрыл их за нас).
     override fun hide() {}
     override fun pause() {}   // сворачивание приложения (мобильные)
@@ -122,7 +270,9 @@ class MainMenuScreen(private val game: Main) : ScreenAdapter() {
     // dispose = прибраться при уходе с экрана. Кто создал ресурс — тот удаляет.
     override fun dispose() {
         stage.dispose()
-        menuBackgroundImg.dispose()
+        bgImg.dispose()
+        softDot.dispose()
+        fogTexture.dispose()
         batch.dispose()
     }
 }
