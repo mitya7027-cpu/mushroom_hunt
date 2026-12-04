@@ -117,7 +117,7 @@ AGENTS.md
 /headless/nbbuild/
 /server/nbbuild/
 /shared/nbbuild/
-
+gradle.properties
 /dist/
 /android/dist/
 /core/dist/
